@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "branches": {
+      "title": "Branch",
+      "description": "Branch details and settings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "accessCode": { "type": "string" },
+        "chatId": { "type": "string" },
+        "telegramToken": { "type": "string" },
+        "price": { "type": "number" },
+        "standardMinutes": { "type": "number" },
+        "manualAdjustment": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "name"]
+    },
+    "games": {
+      "title": "Games Collection",
+      "description": "Game devices per branch",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string" },
+        "devices": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["branchId"]
+    },
+    "captains": {
+      "title": "Captain User",
+      "description": "Shift Captain accounts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": "string" },
+        "password": { "type": "string" },
+        "fullName": { "type": "string" },
+        "allowedBranches": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "username"]
+    },
+    "admins": {
+      "title": "Admin User",
+      "description": "System Admin accounts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "username": { "type": "string" },
+        "password": { "type": "string" },
+        "fullName": { "type": "string" },
+        "role": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "username"]
+    },
+    "branding": {
+      "title": "App Branding",
+      "description": "Branding configuration",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "texts": {
+      "title": "App Custom Texts",
+      "description": "Custom UI text strings",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "telegram": {
+      "title": "Telegram Settings",
+      "description": "Bot integration config",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "botToken": { "type": "string" },
+        "chatId": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      }
+    },
+    "logs": {
+      "title": "Activity Logs",
+      "description": "System activity audit logs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "action": { "type": "string" },
+        "branchId": { "type": "string" },
+        "userId": { "type": "string" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "action"]
+    }
+  }
+}
