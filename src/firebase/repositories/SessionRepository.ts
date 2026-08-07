@@ -7,11 +7,11 @@ export class SessionRepository implements ISessionRepository {
   }
 
   async saveSession(session: ActiveSession): Promise<void> {
-    SessionManager.saveSession(session);
+    await SessionManager.saveSession(session);
   }
 
   async clearSession(): Promise<void> {
-    SessionManager.clearSession();
+    await SessionManager.clearSession();
   }
 
   async closeBranchSessions(branchId: string): Promise<void> {

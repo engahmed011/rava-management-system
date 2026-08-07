@@ -1,22 +1,20 @@
 import React, { useState, useRef } from 'react';
-import { X, Plus, Upload, Trash2, RefreshCw, Gamepad2, Layers, Smartphone } from 'lucide-react';
+import { X, Plus, Upload, Trash2, RefreshCw, Gamepad2 } from 'lucide-react';
 
 interface AddGameModalProps {
   onAddGames: (
     gamesData: Array<{
       name: string;
       imageUrl: string;
-      category?: 'PS5' | 'Car' | 'Motor' | 'VR' | 'Billiards' | 'Arcade' | 'General';
+      category: 'Timer' | 'Quick Game';
     }>
   ) => void;
   onClose: () => void;
 }
 
 export const AddGameModal: React.FC<AddGameModalProps> = ({ onAddGames, onClose }) => {
-  const [mode, setMode] = useState<'single' | 'multiple'>('single');
   const [name, setName] = useState('');
-  const [quantity, setQuantity] = useState<number>(5);
-  const [category, setCategory] = useState<'PS5' | 'Car' | 'Motor' | 'VR' | 'Billiards' | 'Arcade' | 'General'>('General');
+  const [category, setCategory] = useState<'Timer' | 'Quick Game'>('Timer');
   const [uploadedImage, setUploadedImage] = useState<string>('');
   const [imageError, setImageError] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -47,27 +45,13 @@ export const AddGameModal: React.FC<AddGameModalProps> = ({ onAddGames, onClose 
 
     setIsSubmitting(true);
     try {
-      if (mode === 'single') {
-        onAddGames([
-          {
-            name: trimmedName,
-            imageUrl: uploadedImage || '',
-            category,
-          },
-        ]);
-      } else {
-        const qty = Math.max(1, Math.min(50, Number(quantity) || 1));
-        const generatedList = [];
-        for (let i = 1; i <= qty; i++) {
-          const paddedNum = String(i).padStart(2, '0');
-          generatedList.push({
-            name: `${trimmedName} ${paddedNum}`,
-            imageUrl: uploadedImage || '',
-            category,
-          });
-        }
-        onAddGames(generatedList);
-      }
+      onAddGames([
+        {
+          name: trimmedName,
+          imageUrl: uploadedImage || '',
+          category,
+        },
+      ]);
       onClose();
     } catch (err) {
       console.error('[ADD GAME ERROR]', err);
@@ -89,8 +73,8 @@ export const AddGameModal: React.FC<AddGameModalProps> = ({ onAddGames, onClose 
               <Gamepad2 className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-base font-black text-[#8B0000] tracking-wide">إضافة أجهزة جديدة للفرع</h3>
-              <p className="text-xs text-slate-600 font-semibold">أضف جهاز واحد أو مجموعة أجهزة بترقيم تلقائي</p>
+              <h3 className="text-base font-black text-[#8B0000] tracking-wide">إضافة جهاز جديد</h3>
+              <p className="text-xs text-slate-600 font-semibold">إضافة جهاز واحد للفرع</p>
             </div>
           </div>
           <button
@@ -102,98 +86,43 @@ export const AddGameModal: React.FC<AddGameModalProps> = ({ onAddGames, onClose 
           </button>
         </div>
 
-        {/* Mode Selector Toggle */}
-        <div className="mt-4 grid grid-cols-2 gap-2 p-1 bg-red-50 rounded-2xl border border-[#8B0000]/20">
-          <button
-            type="button"
-            onClick={() => setMode('single')}
-            className={`py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-              mode === 'single'
-                ? 'bg-[#8B0000] text-white shadow-md'
-                : 'text-slate-700 hover:bg-red-100'
-            }`}
-          >
-            <Smartphone className="w-4 h-4" />
-            <span>جهاز واحد (Single)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMode('multiple')}
-            className={`py-2 px-3 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 cursor-pointer ${
-              mode === 'multiple'
-                ? 'bg-[#8B0000] text-white shadow-md'
-                : 'text-slate-700 hover:bg-red-100'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>عدة أجهزة (Multiple)</span>
-          </button>
-        </div>
-
         {/* Form */}
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           {/* 1. Device Name */}
           <div>
             <label className="block text-xs font-extrabold text-slate-800 mb-1.5">
-              {mode === 'single' ? 'اسم الجهاز (Device Name)' : 'الاسم الأساسي للأجهزة (Base Name)'}
+              اسم الجهاز (Device Name)
             </label>
             <input
               type="text"
               required
-              placeholder={mode === 'single' ? 'مثال: PS5 Room 05' : 'مثال: PS5'}
+              placeholder="مثال: جهاز تايمر 01"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full bg-slate-50 border border-[#8B0000]/30 focus:border-[#8B0000] rounded-2xl py-3 px-4 text-sm font-bold text-slate-900 placeholder-slate-400 focus:outline-none transition shadow-inner"
               autoFocus
             />
-            {mode === 'multiple' && (
-              <p className="text-[11px] text-[#8B0000] font-bold mt-1">
-                سيتم إضافة الأرقام تلقائياً: {name.trim() || 'PS5'} 01, {name.trim() || 'PS5'} 02 ...
-              </p>
-            )}
           </div>
 
-          {/* Quantity field for Multiple Mode */}
-          {mode === 'multiple' && (
-            <div>
-              <label className="block text-xs font-extrabold text-slate-800 mb-1.5">
-                عدد الأجهزة المراد إنشاؤها (Quantity)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                required
-                value={quantity}
-                onChange={(e) => setQuantity(Math.max(1, Math.min(50, parseInt(e.target.value) || 1)))}
-                className="w-full bg-slate-50 border border-[#8B0000]/30 focus:border-[#8B0000] rounded-2xl py-2.5 px-4 text-sm font-bold text-[#8B0000] font-mono focus:outline-none transition shadow-inner"
-              />
-            </div>
-          )}
-
-          {/* Category Selector */}
+          {/* 2. Category Selector */}
           <div>
-            <label className="block text-xs font-extrabold text-slate-800 mb-1.5">تصنيف الجهاز (Category)</label>
+            <label className="block text-xs font-extrabold text-slate-800 mb-1.5">
+              تصنيف الجهاز (Device Category)
+            </label>
             <select
               value={category}
-              onChange={(e) => setCategory(e.target.value as any)}
-              className="w-full bg-slate-50 border border-[#8B0000]/30 focus:border-[#8B0000] rounded-2xl py-2.5 px-3.5 text-xs font-bold text-slate-900 focus:outline-none transition"
+              onChange={(e) => setCategory(e.target.value as 'Timer' | 'Quick Game')}
+              className="w-full bg-slate-50 border border-[#8B0000]/30 focus:border-[#8B0000] rounded-2xl py-2.5 px-3.5 text-xs font-black text-slate-900 focus:outline-none transition cursor-pointer"
             >
-              <option value="General">عام (General)</option>
-              <option value="PS5">PlayStation 5 (PS5)</option>
-              <option value="Car">سيارات سباق (Car)</option>
-              <option value="Motor">موتوسيكلات (Motor)</option>
-              <option value="VR">واقع افتراضي (VR)</option>
-              <option value="Billiards">بلياردو / بينج (Billiards)</option>
-              <option value="Arcade">أركيد (Arcade)</option>
+              <option value="Timer">Timer (تايمر)</option>
+              <option value="Quick Game">Quick Game (جيم سريع)</option>
             </select>
           </div>
 
-          {/* Upload Image */}
+          {/* 3. Upload Image */}
           <div>
             <label className="block text-xs font-extrabold text-slate-800 mb-1.5">
-              رفع صورة الجهاز من ملفاتك (اختياري)
+              صورة الجهاز (اختياري)
             </label>
             <input
               type="file"
@@ -253,7 +182,7 @@ export const AddGameModal: React.FC<AddGameModalProps> = ({ onAddGames, onClose 
             )}
           </div>
 
-          {/* Action Buttons */}
+          {/* 4. Action Buttons */}
           <div className="flex items-center gap-3 pt-2">
             <button
               type="button"
@@ -269,7 +198,7 @@ export const AddGameModal: React.FC<AddGameModalProps> = ({ onAddGames, onClose 
               className="flex-1 py-3 rounded-2xl bg-[#8B0000] hover:bg-[#6B0000] disabled:bg-slate-400 text-white font-black text-xs shadow-md flex items-center justify-center gap-2 transition cursor-pointer border border-[#8B0000]"
             >
               <Plus className="w-4 h-4" />
-              <span>{isSubmitting ? 'جاري الإضافة...' : mode === 'single' ? 'إضافة الجهاز' : `إضافة (${quantity}) أجهزة`}</span>
+              <span>{isSubmitting ? 'جاري الإضافة...' : 'إضافة الجهاز'}</span>
             </button>
           </div>
         </form>

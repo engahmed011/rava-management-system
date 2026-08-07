@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   GameDevice,
+  DeviceType,
   BranchInfo,
   UserRole,
   ActivityLog,
@@ -13,8 +14,12 @@ import { LogService } from './services/LogService';
 import { TelegramService } from './services/TelegramService';
 import { FirebaseSyncService } from './services/FirebaseSyncService';
 import { ExcelExportService } from './services/ExcelExportService';
+import { ReportService } from './services/ReportService';
 import { SessionManager } from './services/SessionManager';
 import { VersionService } from './services/VersionService';
+import { BranchService } from './services/BranchService';
+import { GameService } from './services/GameService';
+import { SettingsService } from './services/SettingsService';
 import { FirebaseService, BranchSyncManager } from './firebase';
 import { tts } from './lib/tts';
 import { sendTelegramMessage, formatTelegramEvent } from './lib/telegram';
@@ -82,43 +87,61 @@ export default function App() {
   // Ref to track spoken alerts
   const spokenAlertsRef = useRef<Set<string>>(new Set());
 
-  // Startup Initialization & Safety
+  // Startup Initialization & Realtime Subscriptions
   useEffect(() => {
     try {
       VersionService.init();
       FirebaseService.getInstance().init();
-      console.log('[DEBUG] RAVA Application Initializing locally (Offline Storage Mode)...');
-      FirebaseSyncService.init();
-      BranchSyncManager.getInstance().init();
+      console.log('[RAVA] Initializing Firebase-First Cloud Architecture for project rava-a2298...');
 
-      // Realtime listener for branches
-      const unsubscribeBranches = BranchSyncManager.getInstance().subscribe((updatedBranches) => {
+      // 1. Realtime listener for Branches
+      const unsubBranches = BranchService.subscribeBranches((updatedBranches) => {
         setBranches(updatedBranches);
       });
 
+      // 2. Realtime listener for Games/Devices across branches
+      const unsubGames = GameService.subscribeAllGames((updatedGamesMap) => {
+        setAllGamesMap(updatedGamesMap);
+      });
+
+      // 3. Realtime listener for Activity Logs
+      const unsubLogs = LogService.subscribeLogs((updatedLogs) => {
+        setLogs(updatedLogs);
+      });
+
+      // 4. Realtime listener for App Texts
+      const unsubTexts = SettingsService.subscribeAppTexts((updatedTexts) => {
+        setAppTexts(updatedTexts);
+      });
+
+      // 5. Realtime listener for App Branding
+      const unsubBranding = SettingsService.subscribeAppBranding((updatedBranding) => {
+        setBranding(updatedBranding);
+      });
+
       TelegramService.initCheckpointScheduler();
-      console.log('[DEBUG] Loaded branches from Local Storage:', RavaStore.getBranches());
-      console.log('[DEBUG] Loaded captains from Local Storage:', RavaStore.getCaptains());
-      console.log('[DEBUG] Loaded admins from Local Storage:', RavaStore.getAdmins());
 
       return () => {
-        unsubscribeBranches();
+        unsubBranches();
+        unsubGames();
+        unsubLogs();
+        unsubTexts();
+        unsubBranding();
       };
     } catch (startupErr: any) {
       console.error('[RAVA STARTUP ERROR]', startupErr, startupErr?.message, startupErr?.stack);
-      // Guarantee splash screen dismiss on startup error
       setShowSplash(false);
     }
   }, []);
 
-  // Save active devices to RavaStore on change
+  // Save active devices directly to Firestore on change
   const updateActiveBranchDevices = (
     updater: (prev: GameDevice[]) => GameDevice[]
   ) => {
     setAllGamesMap((prevMap) => {
       const currentDevices = prevMap[activeBranchId] || [];
       const nextDevices = updater(currentDevices);
-      RavaStore.saveGamesForBranch(activeBranchId, nextDevices);
+      GameService.saveGamesForBranch(activeBranchId, nextDevices);
       return {
         ...prevMap,
         [activeBranchId]: nextDevices,
@@ -226,7 +249,7 @@ export default function App() {
         });
 
         if (changed) {
-          RavaStore.saveGamesForBranch(activeBranchId, updated);
+          GameService.saveGamesForBranch(activeBranchId, updated);
           return { ...prevMap, [activeBranchId]: updated };
         }
         return prevMap;
@@ -298,20 +321,50 @@ export default function App() {
     setLogs(LogService.getLogs());
   };
 
-  // Device Single Tap (Start / Pause / Resume or Increment Car)
+  // Device Single Tap (Timer start/pause/resume OR Quick Game click)
   const handleTapDevice = (device: GameDevice) => {
-    const isInstant =
+    const isQuickGame =
+      device.deviceType === 'quick_game' ||
+      device.category === 'Quick Game' ||
       device.category === 'Car' ||
       device.category === 'Motor' ||
       device.id.toLowerCase().includes('car') ||
       device.id.toLowerCase().includes('motor');
 
-    if (isInstant) {
+    if (isQuickGame) {
+      const updatedCount = device.count + 1;
+      const nowIso = new Date().toISOString();
+
       updateActiveBranchDevices((prev) =>
-        prev.map((d) => (d.id === device.id ? { ...d, count: d.count + 1 } : d))
+        prev.map((d) =>
+          d.id === device.id
+            ? {
+                ...d,
+                count: updatedCount,
+                deviceType: 'quick_game',
+                category: 'Quick Game',
+                lastQuickGameAt: nowIso,
+              }
+            : d
+        )
       );
+
+      LogService.createLog({
+        action: 'QUICK_GAME_CLICK',
+        branchId: activeBranchId,
+        branchName: activeBranch?.name || '',
+        userId: user || '',
+        userName: user || '',
+        role: role,
+        deviceId: device.id,
+        deviceName: device.name || device.id,
+        details: `Quick Game click for ${device.name || device.id}. New count: ${updatedCount}`,
+        notes: `تسجيل جيم سريع (+1) بضغطة زر للجهاز (${device.name || device.id}) - الإجمالي: ${updatedCount}`,
+      });
+      setLogs(LogService.getLogs());
+
       if (!soundMuted) {
-        tts.speak(device.name || device.id);
+        tts.speak(`${device.name || device.id} جيم ${updatedCount}`);
       }
       return;
     }
@@ -736,29 +789,34 @@ export default function App() {
     setSelectedDeviceForOptions((prev) => (prev && prev.id === deviceId ? { ...prev, imageUrl } : prev));
   };
 
-  // Add Game / Games (Single or Multiple)
+  // Add Game (Single Device Creation)
   const handleAddGames = (
     gamesData: Array<{
       name: string;
       imageUrl: string;
-      category?: 'PS5' | 'Car' | 'Motor' | 'VR' | 'Billiards' | 'Arcade' | 'General';
+      category?: 'Timer' | 'Quick Game' | string;
     }>
   ) => {
     const stdMins = activeBranch ? activeBranch.standardMinutes : 10;
-    const newDevices: GameDevice[] = gamesData.map((g, index) => ({
-      id: `dev_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
-      name: g.name,
-      category: g.category || 'General',
-      imageUrl: g.imageUrl || '',
-      active: false,
-      isPaused: false,
-      isStaffMode: false,
-      count: 0,
-      time: stdMins * 60,
-      initialMinutes: stdMins,
-      endTime: null,
-      lastCountedMinute: 0,
-    }));
+    const newDevices: GameDevice[] = gamesData.map((g, index) => {
+      const category = g.category === 'Quick Game' ? 'Quick Game' : 'Timer';
+      const deviceType: DeviceType = category === 'Quick Game' ? 'quick_game' : 'timer';
+      return {
+        id: `dev_${Date.now()}_${index}_${Math.random().toString(36).substring(2, 6)}`,
+        name: g.name,
+        deviceType,
+        category,
+        imageUrl: g.imageUrl || '',
+        active: false,
+        isPaused: false,
+        isStaffMode: false,
+        count: 0,
+        time: stdMins * 60,
+        initialMinutes: stdMins,
+        endTime: null,
+        lastCountedMinute: 0,
+      };
+    });
 
     updateActiveBranchDevices((prev) => [...prev, ...newDevices]);
 
@@ -771,8 +829,8 @@ export default function App() {
       userId: user || 'admin',
       userName: user || 'Super Admin',
       role: role,
-      details: `Added ${newDevices.length} new device(s) to branch "${activeBranch?.name}": ${addedNames}`,
-      notes: `تم إضافة (${newDevices.length}) جهاز جديد للفرع: ${addedNames}`,
+      details: `Added new device to branch "${activeBranch?.name}": ${addedNames}`,
+      notes: `تم إضافة جهاز جديد (${addedNames}) بتصنيف (${newDevices[0]?.category || 'Timer'}) للفرع.`,
     });
     setLogs(LogService.getLogs());
   };
@@ -801,7 +859,13 @@ export default function App() {
     const isCaptain = role !== 'admin';
     const stdPrice = activeBranch ? activeBranch.price : 120;
     const adj = activeBranch ? activeBranch.manualAdjustment : 0;
-    const totalCount = adj + devices.reduce((sum, d) => sum + (d.count || 0), 0);
+
+    const timerDevices = devices.filter((d) => d.deviceType === 'timer' || d.category === 'Timer');
+    const quickDevices = devices.filter((d) => d.deviceType === 'quick_game' || d.category === 'Quick Game');
+
+    const timerCount = timerDevices.reduce((sum, d) => sum + (d.count || 0), 0);
+    const quickCount = quickDevices.reduce((sum, d) => sum + (d.count || 0), 0);
+    const totalCount = adj + timerCount + quickCount;
     const totalRevenue = totalCount * stdPrice;
 
     const currentBranchLogs = logs.filter((l) => l.branchId === activeBranchId);
@@ -839,9 +903,9 @@ export default function App() {
       }
     }
 
-    // 3. Archive shift in Local Storage
+    // 3. Archive shift in Firestore via ReportService
     try {
-      RavaStore.addShiftArchive({
+      await ReportService.addShiftArchive({
         id: 'shift_arc_' + Date.now(),
         branchId: activeBranchId,
         branchName: activeBranch?.name || 'الفرع الرئيسي',
@@ -851,6 +915,8 @@ export default function App() {
         endDate: new Date().toISOString().split('T')[0],
         totalRevenue: totalRevenue,
         totalSessions: totalCount + cancelledCount,
+        timerSessionsCount: timerCount,
+        quickGameClicksCount: quickCount,
         totalGameCount: totalCount,
         cancelledSessions: cancelledCount,
         cancellationReasons: {},

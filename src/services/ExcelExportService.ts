@@ -821,6 +821,8 @@ export class ExcelExportService {
 
     const stdPrice = branch.price || 120;
 
+    let timerSessionsCount = 0;
+    let quickGameClicksCount = 0;
     let totalSessionsCount = 0;
     let totalGameCount = 0;
     let cancelledSessionsCount = 0;
@@ -852,6 +854,22 @@ export class ExcelExportService {
       if (isRunning) runningSessionsCount++;
       if (isStaff) staffSessionsCount++;
 
+      const isQuick =
+        device.deviceType === 'quick_game' ||
+        device.category === 'Quick Game' ||
+        device.category === 'Car' ||
+        device.category === 'Motor' ||
+        device.id.toLowerCase().includes('car') ||
+        device.id.toLowerCase().includes('motor');
+
+      const calcGameCount = count > 0 ? count : isRunning ? 1 : 0;
+
+      if (isQuick) {
+        quickGameClicksCount += calcGameCount;
+      } else {
+        timerSessionsCount += calcGameCount;
+      }
+
       const eventNotesList: string[] = [];
 
       let isCancelled = false;
@@ -862,6 +880,8 @@ export class ExcelExportService {
         const timeFormatted = l.timeStr || (l.timestamp ? formatTimeHHMMSS(l.timestamp) : '');
         if (l.action === 'Start Session' || l.action === 'START_GAME' || l.action === 'Start Game') {
           eventNotesList.push(`بدأت الجلسة (${timeFormatted})`);
+        } else if (l.action === 'QUICK_GAME_CLICK') {
+          eventNotesList.push(`تسجيل جيم سريع (${timeFormatted})`);
         } else if (l.action === 'Transfer Session' || l.action === 'SWITCH_GAME') {
           isTransferred = true;
           const matchTarget = (l.notes || l.details || '').match(/إلى:\s*([^-\n]+)/) || [null, l.notes || l.details];
@@ -888,7 +908,9 @@ export class ExcelExportService {
 
       // Status Badge Determination
       let statusBadge = '✅ مكتمل';
-      if (isStaff) {
+      if (isQuick) {
+        statusBadge = '⚡ جيم سريع';
+      } else if (isStaff) {
         statusBadge = '🟠 Staff';
       } else if (isRunning) {
         statusBadge = '🟢 جاري التشغيل';
@@ -900,15 +922,15 @@ export class ExcelExportService {
         statusBadge = '🟡 مؤقت';
       }
 
-      const calcGameCount = count > 0 ? count : isRunning ? 1 : 0;
-
       totalSessionsCount += calcGameCount;
       totalGameCount += calcGameCount;
       totalRevenue += calcGameCount * (device.priceOverride || stdPrice);
 
       let singleCellNotes = eventNotesList.length > 0 ? eventNotesList.join('\n') : '';
       if (!singleCellNotes) {
-        if (isStaff) {
+        if (isQuick) {
+          singleCellNotes = 'تسجيل جيم سريع بضغطة زر';
+        } else if (isStaff) {
           singleCellNotes = `سبب الصيانة: ${device.staffReason || 'صيانة'}`;
         } else if (isRunning) {
           singleCellNotes = 'الجلسة جارية ومستمرة حالياً';
@@ -946,7 +968,7 @@ export class ExcelExportService {
       '-',
       totalGameCount,
       `${totalRevenue.toLocaleString()} EGP`,
-      `إجمالي الجلسات: ${totalSessionsCount} | الملغاة: ${cancelledSessionsCount} (${cancelReasonsFormatted})`,
+      `جلسات تايمر: ${timerSessionsCount} | نقرات جيم سريع: ${quickGameClicksCount} | الإجمالي: ${totalGameCount} | الملغاة: ${cancelledSessionsCount}`,
     ];
 
     return this.buildRavaExecutiveSheet({
@@ -956,7 +978,9 @@ export class ExcelExportService {
       generatedBy,
       reportingPeriod: 'الشيفت الحالي - اليوم',
       summaryCards: [
-        { label: 'إجمالي أجيام الشيفت (Total Games)', value: totalGameCount },
+        { label: 'جلسات تايمر (Timer Sessions)', value: timerSessionsCount },
+        { label: 'نقرات جيم سريع (Quick Game Clicks)', value: quickGameClicksCount },
+        { label: 'إجمالي العمليات والأجيام (Total Operations)', value: totalGameCount },
         { label: 'إجمالي الإيراد (Total Revenue)', value: totalRevenue, isCurrency: true },
         { label: 'جلسات جارية (Active Running)', value: runningSessionsCount },
         { label: 'جلسات Staff (Maintenance)', value: staffSessionsCount },

@@ -545,7 +545,8 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
         (c) => c.allowedBranches.includes('ALL') || c.allowedBranches.includes(id)
       ).length;
 
-      const updatedBranches = RavaStore.deleteBranch(id);
+      RavaStore.deleteBranch(id);
+      const updatedBranches = branchList.filter((b) => b.id !== id);
       setBranchList(updatedBranches);
 
       if (onDeleteBranch) {

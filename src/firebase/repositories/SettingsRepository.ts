@@ -1,33 +1,29 @@
 import { ISettingsRepository } from './interfaces';
 import { AppCustomTexts, AppBranding, TelegramSettings } from '../../types';
-import { RavaStore } from '../../lib/store';
-import { OfflineQueueManager } from '../OfflineQueueManager';
+import { SettingsService } from '../../services/SettingsService';
 
 export class SettingsRepository implements ISettingsRepository {
   async getAppTexts(): Promise<AppCustomTexts> {
-    return RavaStore.getAppTexts();
+    return SettingsService.getAppTexts();
   }
 
   async saveAppTexts(texts: AppCustomTexts): Promise<void> {
-    RavaStore.saveAppTexts(texts);
-    OfflineQueueManager.getInstance().enqueue('texts', 'UPSERT', 'app_texts', texts);
+    await SettingsService.saveAppTexts(texts);
   }
 
   async getAppBranding(): Promise<AppBranding> {
-    return RavaStore.getAppBranding();
+    return SettingsService.getAppBranding();
   }
 
   async saveAppBranding(branding: AppBranding): Promise<void> {
-    RavaStore.saveAppBranding(branding);
-    OfflineQueueManager.getInstance().enqueue('branding', 'UPSERT', 'app_branding', branding);
+    await SettingsService.saveAppBranding(branding);
   }
 
   async getTelegramSettings(): Promise<TelegramSettings> {
-    return RavaStore.getTelegramSettings();
+    return SettingsService.getTelegramSettings();
   }
 
   async saveTelegramSettings(settings: TelegramSettings): Promise<void> {
-    RavaStore.saveTelegramSettings(settings);
-    OfflineQueueManager.getInstance().enqueue('telegram', 'UPSERT', 'telegram_settings', settings);
+    await SettingsService.saveTelegramSettings(settings);
   }
 }

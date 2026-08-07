@@ -1,39 +1,26 @@
 import { IBranchRepository } from './interfaces';
 import { BranchInfo } from '../../types';
-import { RavaStore } from '../../lib/store';
-import { BranchSyncManager } from '../BranchSyncManager';
+import { BranchService } from '../../services/BranchService';
 
 export class BranchRepository implements IBranchRepository {
   async getAll(): Promise<BranchInfo[]> {
-    return RavaStore.getBranches();
+    return BranchService.getBranches();
   }
 
   async getById(id: string): Promise<BranchInfo | null> {
-    const branches = RavaStore.getBranches();
+    const branches = await BranchService.getBranches();
     return branches.find((b) => b.id === id) || null;
   }
 
   async save(branch: BranchInfo): Promise<void> {
-    const branches = RavaStore.getBranches();
-    const idx = branches.findIndex((b) => b.id === branch.id);
-    if (idx !== -1) {
-      RavaStore.updateBranch(branch);
-      await BranchSyncManager.getInstance().syncEditBranch(branch);
-    } else {
-      RavaStore.addBranch(branch);
-      await BranchSyncManager.getInstance().syncAddBranch(branch);
-    }
+    await BranchService.saveBranch(branch);
   }
 
   async saveAll(branches: BranchInfo[]): Promise<void> {
-    RavaStore.saveBranches(branches);
-    for (const b of branches) {
-      await BranchSyncManager.getInstance().syncEditBranch(b);
-    }
+    await BranchService.saveBranches(branches);
   }
 
   async delete(id: string): Promise<void> {
-    RavaStore.deleteBranch(id);
-    await BranchSyncManager.getInstance().syncDeleteBranch(id);
+    await BranchService.deleteBranch(id);
   }
 }

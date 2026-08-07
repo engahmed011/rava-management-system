@@ -1,25 +1,21 @@
 import { ICaptainRepository } from './interfaces';
 import { CaptainUser } from '../../types';
-import { RavaStore } from '../../lib/store';
-import { OfflineQueueManager } from '../OfflineQueueManager';
+import { CaptainService } from '../../services/CaptainService';
 
 export class CaptainRepository implements ICaptainRepository {
   async getCaptains(): Promise<CaptainUser[]> {
-    return RavaStore.getCaptains();
+    return CaptainService.getCaptains();
   }
 
   async saveCaptains(captains: CaptainUser[]): Promise<void> {
-    RavaStore.saveCaptains(captains);
-    OfflineQueueManager.getInstance().enqueue('captains', 'UPSERT', 'all', captains);
+    await CaptainService.saveCaptains(captains);
   }
 
   async addCaptain(captain: CaptainUser): Promise<void> {
-    RavaStore.addCaptain(captain);
-    OfflineQueueManager.getInstance().enqueue('captains', 'UPSERT', captain.id, captain);
+    await CaptainService.saveCaptain(captain);
   }
 
   async deleteCaptain(id: string): Promise<void> {
-    RavaStore.deleteCaptain(id);
-    OfflineQueueManager.getInstance().enqueue('captains', 'DELETE', id);
+    await CaptainService.deleteCaptain(id);
   }
 }

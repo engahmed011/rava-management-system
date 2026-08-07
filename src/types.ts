@@ -21,11 +21,14 @@ export interface CaptainUser {
   createdAt: string;
 }
 
+export type DeviceType = 'timer' | 'quick_game';
+
 export interface GameDevice {
   id: string;
   name: string;
   imageUrl?: string;
-  category: 'PS5' | 'Car' | 'Motor' | 'VR' | 'Billiards' | 'Arcade' | 'General';
+  deviceType: DeviceType;
+  category: 'Timer' | 'Quick Game' | string;
   active: boolean;
   isPaused: boolean;
   isStaffMode: boolean;
@@ -37,6 +40,7 @@ export interface GameDevice {
   endTime: number | null; // ms timestamp
   lastCountedMinute: number;
   priceOverride?: number;
+  lastQuickGameAt?: string;
 }
 
 export interface BranchInfo {
@@ -121,6 +125,8 @@ export interface ShiftArchive {
   endDate: string;
   totalRevenue: number;
   totalSessions: number;
+  timerSessionsCount?: number;
+  quickGameClicksCount?: number;
   totalGameCount: number;
   cancelledSessions: number;
   cancellationReasons: Record<string, number>;

@@ -12,10 +12,10 @@ export class LogRepository implements ILogRepository {
   }
 
   async deleteLog(id: string): Promise<void> {
-    LogService.deleteLog(id);
+    await LogService.deleteLog(id);
   }
 
   async clearAllLogs(): Promise<void> {
-    LogService.clearLogs();
+    await LogService.clearLogs();
   }
 }

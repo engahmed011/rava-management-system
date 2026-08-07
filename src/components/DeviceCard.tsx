@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Pause, Wrench, ShieldAlert, Timer, Hash, Sparkles } from 'lucide-react';
+import { Play, Pause, Wrench, ShieldAlert, Timer, Hash, Sparkles, Zap } from 'lucide-react';
 import { GameDevice, AppCustomTexts } from '../types';
 import { GAME_IMAGES } from '../lib/constants';
 
@@ -16,7 +16,9 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
   onDoubleTap,
   appTexts,
 }) => {
-  const isInstant =
+  const isQuickGame =
+    device.deviceType === 'quick_game' ||
+    device.category === 'Quick Game' ||
     device.category === 'Car' ||
     device.category === 'Motor' ||
     device.id.toLowerCase().includes('car') ||
@@ -29,8 +31,8 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const isWarningTime = device.active && !device.isPaused && device.time <= 60 && device.time > 0;
-  const isFinishedTime = device.active && device.time <= 0;
+  const isWarningTime = !isQuickGame && device.active && !device.isPaused && device.time <= 60 && device.time > 0;
+  const isFinishedTime = !isQuickGame && device.active && device.time <= 0;
 
   // Determine card image URL
   const bgImage = device.imageUrl || GAME_IMAGES[device.category] || GAME_IMAGES.General;
@@ -40,7 +42,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
   let cardBg = 'bg-white';
   let statusBadge = (
     <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300">
-      جاهز / IDLE
+      {isQuickGame ? 'جيم سريع' : 'جاهز / IDLE'}
     </span>
   );
 
@@ -53,7 +55,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
         استاف / Staff
       </span>
     );
-  } else if (device.active) {
+  } else if (!isQuickGame && device.active) {
     if (device.isPaused) {
       borderStyle = 'border-2 border-amber-500 shadow-lg';
       cardBg = 'bg-amber-50/20';
@@ -106,12 +108,12 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
         {/* Top Badges */}
         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
           <span className="text-[10px] font-black tracking-wider uppercase px-2.5 py-0.5 rounded-xl bg-white/90 text-[#8B0000] border border-[#8B0000]/30 shadow-sm">
-            {device.category}
+            {isQuickGame ? 'Quick Game' : 'Timer'}
           </span>
           {statusBadge}
         </div>
 
-        {/* Double Tap Quick Options Button */}
+        {/* Options Button */}
         <button
           type="button"
           onClick={(e) => {
@@ -134,12 +136,12 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
             {device.name || device.id}
           </h3>
           <p className="text-[11px] text-slate-600 font-bold mt-0.5">
-            {isInstant ? 'عداد فوري بضغطة زر' : `جلسة قياسية ${device.initialMinutes} دقيقة`}
+            {isQuickGame ? 'جيم سريع (+1 لكل نقرة)' : `تايمر ${device.initialMinutes} دقيقة`}
           </p>
         </div>
 
-        {/* Timer Display */}
-        {!isInstant ? (
+        {/* Timer or Quick Game Display */}
+        {!isQuickGame ? (
           <div className="bg-red-50/80 rounded-2xl p-3 border border-[#8B0000]/20 flex items-center justify-between shadow-inner">
             <div className="flex items-center gap-2">
               <Timer
@@ -159,10 +161,13 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
             </div>
           </div>
         ) : (
-          <div className="bg-red-50/80 rounded-2xl p-3 border border-[#8B0000]/20 flex items-center justify-between shadow-inner">
-            <span className="text-xs text-[#8B0000] font-extrabold">نمط السباقات السريعة</span>
-            <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#8B0000] text-white font-bold">
-              +1 جيم بكل نقرة
+          <div className="bg-amber-50/90 rounded-2xl p-3 border border-amber-300 flex items-center justify-between shadow-inner">
+            <div className="flex items-center gap-1.5 text-amber-900">
+              <Zap className="w-4 h-4 fill-amber-500 text-amber-600" />
+              <span className="text-xs font-black">نمط الجيم السريع</span>
+            </div>
+            <span className="text-[11px] px-2.5 py-1 rounded-xl bg-[#8B0000] text-white font-black shadow-sm">
+              نقرة = +1 جيم
             </span>
           </div>
         )}
@@ -175,12 +180,16 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
             <span className="text-sm font-black text-[#8B0000] font-mono">{device.count}</span>
           </div>
 
-          <span className="text-[11px] font-black text-[#8B0000] group-hover:underline transition">
-            {!device.active
-              ? appTexts.startGameLabel || 'بدء اللعب'
-              : device.isPaused
-              ? appTexts.resumeGameLabel || 'استئناف'
-              : appTexts.pauseGameLabel || 'مؤقت'}
+          <span className="text-[11px] font-black text-[#8B0000] group-hover:underline transition flex items-center gap-1">
+            {isQuickGame ? (
+              <span>+1 تسجيل جيم</span>
+            ) : !device.active ? (
+              appTexts.startGameLabel || 'بدء اللعب'
+            ) : device.isPaused ? (
+              appTexts.resumeGameLabel || 'استئناف'
+            ) : (
+              appTexts.pauseGameLabel || 'مؤقت'
+            )}
           </span>
         </div>
       </div>

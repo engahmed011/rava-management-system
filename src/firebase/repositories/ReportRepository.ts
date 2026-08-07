@@ -1,13 +1,13 @@
 import { IReportRepository } from './interfaces';
 import { ShiftArchive } from '../../types';
-import { RavaStore } from '../../lib/store';
+import { ReportService } from '../../services/ReportService';
 
 export class ReportRepository implements IReportRepository {
-  async getShiftArchives(): Promise<ShiftArchive[]> {
-    return RavaStore.getShiftArchives();
+  async getShiftArchives(branchId?: string): Promise<ShiftArchive[]> {
+    return ReportService.getShiftArchives(branchId);
   }
 
   async addShiftArchive(archive: ShiftArchive): Promise<void> {
-    RavaStore.addShiftArchive(archive);
+    await ReportService.addShiftArchive(archive);
   }
 }
