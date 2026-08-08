@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { X, Plus, Upload, Trash2, RefreshCw, Gamepad2 } from 'lucide-react';
+import { compressImage } from '../lib/imageUtils';
 
 interface AddGameModalProps {
   onAddGames: (
@@ -20,21 +21,20 @@ export const AddGameModal: React.FC<AddGameModalProps> = ({ onAddGames, onClose 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 8 * 1024 * 1024) {
-        setImageError('حجم الصورة كبير جداً، يرجى اختيار صورة أقل من 8 ميجابايت');
+      if (file.size > 15 * 1024 * 1024) {
+        setImageError('حجم الصورة كبير جداً، يرجى اختيار صورة أقل من 15 ميجابايت');
         return;
       }
       setImageError('');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setUploadedImage(reader.result);
-        }
-      };
-      reader.readAsDataURL(file);
+      try {
+        const compressed = await compressImage(file, 300, 300, 0.65);
+        setUploadedImage(compressed);
+      } catch {
+        setImageError('حدث خطأ أثناء معالجة الصورة');
+      }
     }
   };
 

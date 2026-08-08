@@ -28,7 +28,7 @@ export interface ExcelReportViewProps {
 }
 
 export const ExcelReportView: React.FC<ExcelReportViewProps> = ({
-  branches,
+  branches = [],
   currentBranchId = 'branch_1',
   adminUser,
   adminUserId,
@@ -47,7 +47,7 @@ export const ExcelReportView: React.FC<ExcelReportViewProps> = ({
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const selectedBranch = branches.find((b) => b.id === selectedBranchId) || branches[0];
+  const selectedBranch = (branches || []).find((b) => b.id === selectedBranchId) || (branches || [])[0];
   const selectedCaptain = captains.find((c) => c.id === selectedCaptainId) || null;
 
   // Direct Game Report Export
@@ -177,7 +177,7 @@ export const ExcelReportView: React.FC<ExcelReportViewProps> = ({
           onChange={(e) => setSelectedBranchId(e.target.value)}
           className="w-full sm:w-64 bg-white border-2 border-[#8B0000] text-xs text-[#8B0000] font-black rounded-xl p-2.5 focus:outline-none"
         >
-          {branches.map((b) => (
+          {(branches || []).map((b) => (
             <option key={b.id} value={b.id}>
               {b.name} {b.id === currentBranchId ? ' ★ (الفرع الحالي)' : ''}
             </option>
@@ -470,7 +470,7 @@ export interface ExcelReportModalProps {
 }
 
 export const ExcelReportModal: React.FC<ExcelReportModalProps> = ({
-  branches,
+  branches = [],
   currentBranchId = 'branch_1',
   adminUser,
   adminUserId,

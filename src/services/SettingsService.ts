@@ -18,10 +18,14 @@ export class SettingsService {
 
   private static getDb() {
     const firebase = FirebaseService.getInstance();
-    if (!firebase.isReady()) {
-      firebase.init();
+    let db = firebase.getDb();
+    if (!db) {
+      db = firebase.initSync();
     }
-    return firebase.getDb();
+    if (!db) {
+      throw new Error('فشل الاتصال بقاعدة بيانات Firebase (SettingsService)');
+    }
+    return db;
   }
 
   // App Texts

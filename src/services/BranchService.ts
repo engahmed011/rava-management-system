@@ -27,7 +27,10 @@ export class BranchService {
    */
   public static subscribeBranches(onUpdate: (branches: BranchInfo[]) => void): () => void {
     const db = this.getDb();
-    if (!db) return () => {};
+    if (!db) {
+      onUpdate(INITIAL_BRANCHES);
+      return () => {};
+    }
 
     const colRef = collection(db, this.COLLECTION);
     return onSnapshot(
@@ -36,6 +39,7 @@ export class BranchService {
         if (snapshot.empty) {
           // Seed initial branches if empty
           await this.seedInitialBranches();
+          onUpdate(INITIAL_BRANCHES);
           return;
         }
 
@@ -43,10 +47,11 @@ export class BranchService {
           ...(d.data() as BranchInfo),
           id: d.id,
         }));
-        onUpdate(branches);
+        onUpdate(branches && branches.length > 0 ? branches : INITIAL_BRANCHES);
       },
       (error) => {
         console.error('[BranchService] Realtime listener error:', error);
+        onUpdate(INITIAL_BRANCHES);
       }
     );
   }

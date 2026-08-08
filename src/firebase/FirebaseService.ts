@@ -80,6 +80,36 @@ export class FirebaseService {
     }
   }
 
+  public initSync(): Firestore | null {
+    if (this.isInitialized && this.db) {
+      return this.db;
+    }
+    try {
+      if (!this.app) {
+        if (!getApps().length) {
+          this.app = initializeApp({
+            apiKey: this.config.apiKey,
+            authDomain: this.config.authDomain,
+            projectId: this.config.projectId,
+            storageBucket: this.config.storageBucket,
+            messagingSenderId: this.config.messagingSenderId,
+            appId: this.config.appId,
+          });
+        } else {
+          this.app = getApp();
+        }
+      }
+      const databaseId = this.config.firestoreDatabaseId || '(default)';
+      this.db = getFirestore(this.app, databaseId);
+      this.auth = getAuth(this.app);
+      this.isInitialized = true;
+      return this.db;
+    } catch (e) {
+      console.error('[FirebaseService] initSync error:', e);
+      return this.db;
+    }
+  }
+
   public getApp(): FirebaseApp | null {
     return this.app;
   }

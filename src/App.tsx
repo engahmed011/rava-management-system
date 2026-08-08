@@ -10,6 +10,7 @@ import {
   CaptainUser,
 } from './types';
 import { RavaStore } from './lib/store';
+import { INITIAL_BRANCHES } from './lib/initialData';
 import { LogService } from './services/LogService';
 import { TelegramService } from './services/TelegramService';
 import { FirebaseSyncService } from './services/FirebaseSyncService';
@@ -57,7 +58,7 @@ export default function App() {
   });
 
   // Master Data State
-  const [branches, setBranches] = useState<BranchInfo[]>(() => RavaStore.getBranches());
+  const [branches, setBranches] = useState<BranchInfo[]>(() => RavaStore.getBranches() || INITIAL_BRANCHES);
   const [allGamesMap, setAllGamesMap] = useState<Record<string, GameDevice[]>>(() =>
     RavaStore.getAllGamesMap()
   );
@@ -66,7 +67,7 @@ export default function App() {
   const [branding, setBranding] = useState<AppBranding>(() => RavaStore.getAppBranding());
 
   // Active Branch Devices
-  const activeBranch = branches.find((b) => b.id === activeBranchId) || branches[0];
+  const activeBranch = (branches || []).find((b) => b.id === activeBranchId) || (branches || [])[0] || INITIAL_BRANCHES[0];
   const devices = allGamesMap[activeBranchId] || RavaStore.getGamesForBranch(activeBranchId);
 
   // UI Modals & Filters
@@ -96,7 +97,7 @@ export default function App() {
 
       // 1. Realtime listener for Branches
       const unsubBranches = BranchService.subscribeBranches((updatedBranches) => {
-        setBranches(updatedBranches);
+        setBranches(updatedBranches && updatedBranches.length > 0 ? updatedBranches : INITIAL_BRANCHES);
       });
 
       // 2. Realtime listener for Games/Devices across branches
@@ -837,7 +838,7 @@ export default function App() {
 
   // Manual Adjust (+1 / -1)
   const handleManualAdjust = (val: number) => {
-    const updatedBranches = branches.map((b) =>
+    const updatedBranches = (branches || []).map((b) =>
       b.id === activeBranchId
         ? { ...b, manualAdjustment: b.manualAdjustment + val }
         : b
@@ -942,7 +943,7 @@ export default function App() {
     );
 
     // 5. Reset manual adjustment
-    const updatedBranches = branches.map((b) =>
+    const updatedBranches = (branches || []).map((b) =>
       b.id === activeBranchId ? { ...b, manualAdjustment: 0 } : b
     );
     setBranches(updatedBranches);

@@ -96,18 +96,18 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
       className={`group relative rounded-3xl ${borderStyle} ${cardBg} overflow-hidden transition-all duration-300 transform hover:-translate-y-1.5 cursor-pointer select-none flex flex-col justify-between`}
     >
       {/* Background Hero Game Image */}
-      <div className="relative h-32 w-full overflow-hidden bg-slate-100 border-b border-[#8B0000]/10">
+      <div className="relative w-full aspect-[16/9] overflow-hidden border-b border-[#8B0000]/10 bg-slate-900">
         <img
           src={bgImage}
           alt={device.name}
           className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
         />
-        {/* Soft gradient bottom overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-white via-white/30 to-transparent" />
+        {/* Dark subtle gradient overlay to keep top badges and bottom options button crystal clear without white blur */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/25 pointer-events-none" />
 
         {/* Top Badges */}
         <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1">
-          <span className="text-[10px] font-black tracking-wider uppercase px-2.5 py-0.5 rounded-xl bg-white/90 text-[#8B0000] border border-[#8B0000]/30 shadow-sm">
+          <span className="text-[10px] font-black tracking-wider uppercase px-2.5 py-0.5 rounded-xl bg-white/95 text-[#8B0000] border border-[#8B0000]/30 shadow-md">
             {isQuickGame ? 'Quick Game' : 'Timer'}
           </span>
           {statusBadge}
@@ -120,7 +120,7 @@ export const DeviceCard: React.FC<DeviceCardProps> = ({
             e.stopPropagation();
             onDoubleTap(device);
           }}
-          className="absolute bottom-2 left-2.5 px-2.5 py-1 rounded-xl bg-white hover:bg-[#8B0000] text-[11px] text-[#8B0000] hover:text-white border border-[#8B0000]/30 transition flex items-center gap-1 shadow-sm font-bold"
+          className="absolute bottom-2 left-2.5 px-2.5 py-1 rounded-xl bg-white hover:bg-[#8B0000] text-[11px] text-[#8B0000] hover:text-white border border-[#8B0000]/30 transition flex items-center gap-1 shadow-md font-bold"
           title="خيارات الجهاز التفصيلية"
         >
           <Sparkles className="w-3 h-3" />

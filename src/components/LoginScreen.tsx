@@ -16,7 +16,7 @@ interface LoginScreenProps {
 }
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
-  branches,
+  branches = [],
   appTexts,
   branding,
   onAdminLogin,
@@ -38,7 +38,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
 
   // Step 1: Validate Captain Credentials
-  const handleCaptainStep1 = (e: React.FormEvent) => {
+  const handleCaptainStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -60,10 +60,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       return;
     }
 
-    const captains = RavaStore.getCaptains();
-    const matched = captains.find(
+    let captains = RavaStore.getCaptains();
+    let matched = captains.find(
       (c) => c.username.toLowerCase() === u.toLowerCase() && c.password === p && c.active
     );
+
+    if (!matched) {
+      // Try async fetch from Firestore in case real-time cache hasn't loaded yet
+      captains = await RavaStore.getCaptainsAsync();
+      matched = captains.find(
+        (c) => c.username.toLowerCase() === u.toLowerCase() && c.password === p && c.active
+      );
+    }
 
     if (matched) {
       setAuthenticatedCaptain(matched);
@@ -105,7 +113,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       return;
     }
 
-    const matchedBranch = branches.find((b) => b.accessCode === code);
+    const matchedBranch = (branches || []).find((b) => b.accessCode === code);
     if (!matchedBranch) {
       const err = 'كود الفرع غير صحيح! تأكد من الكود المعتمد للفرع';
       setErrorMsg(err);
@@ -147,7 +155,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const handleAdminLogin = (e: React.FormEvent) => {
+  const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
     const u = adminUser.trim().toLowerCase();
@@ -175,8 +183,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
 
     // Check additional created admins
-    const admins = RavaStore.getAdmins();
-    const matched = admins.find((a) => a.username.toLowerCase() === u && a.password === p);
+    let admins = RavaStore.getAdmins();
+    let matched = admins.find((a) => a.username.toLowerCase() === u && a.password === p);
+
+    if (!matched) {
+      // Try async fetch from Firestore in case real-time cache hasn't loaded yet
+      admins = await RavaStore.getAdminsAsync();
+      matched = admins.find((a) => a.username.toLowerCase() === u && a.password === p);
+    }
 
     if (matched) {
       onAdminLogin();
@@ -196,7 +210,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   // Calculate allowed branches for current captain
-  const allowedBranchList = branches.filter((b) => {
+  const allowedBranchList = (branches || []).filter((b) => {
     if (!authenticatedCaptain) return false;
     return (
       authenticatedCaptain.allowedBranches.includes('ALL') ||

@@ -54,9 +54,68 @@ export const INITIAL_ADMINS: AdminUser[] = [
 ];
 
 export class RavaStore {
+  private static cachedCaptains: CaptainUser[] = INITIAL_CAPTAINS;
+  private static cachedAdmins: AdminUser[] = INITIAL_ADMINS;
+  private static cachedTelegramSettings: TelegramSettings = DEFAULT_TELEGRAM_SETTINGS;
+  private static cachedAppBranding: AppBranding = DEFAULT_APP_BRANDING;
+  private static cachedAppTexts: AppCustomTexts = DEFAULT_APP_TEXTS;
+  private static isListenersInitialized = false;
+
+  public static initListeners(): void {
+    if (this.isListenersInitialized) return;
+    this.isListenersInitialized = true;
+
+    CaptainService.subscribeCaptains((caps) => {
+      if (caps && caps.length > 0) {
+        this.cachedCaptains = caps;
+      }
+    });
+
+    UserService.subscribeAdmins((adms) => {
+      if (adms && adms.length > 0) {
+        this.cachedAdmins = adms;
+      }
+    });
+
+    SettingsService.subscribeTelegramSettings((tg) => {
+      if (tg) {
+        this.cachedTelegramSettings = tg;
+      }
+    });
+
+    SettingsService.subscribeAppBranding((b) => {
+      if (b) {
+        this.cachedAppBranding = b;
+      }
+    });
+
+    SettingsService.subscribeAppTexts((t) => {
+      if (t) {
+        this.cachedAppTexts = t;
+      }
+    });
+  }
+
+  public static setCachedCaptains(caps: CaptainUser[]): void {
+    if (caps && caps.length > 0) {
+      this.cachedCaptains = caps;
+    }
+  }
+
+  public static setCachedAdmins(adms: AdminUser[]): void {
+    if (adms && adms.length > 0) {
+      this.cachedAdmins = adms;
+    }
+  }
+
+  public static setCachedTelegram(tg: TelegramSettings): void {
+    if (tg) {
+      this.cachedTelegramSettings = tg;
+    }
+  }
+
   // Branches
   static getBranches(): BranchInfo[] {
-    // Synchronous fallback returned immediately; real-time listener updates state in components
     BranchService.getBranches();
     return INITIAL_BRANCHES;
   }
@@ -72,7 +131,6 @@ export class RavaStore {
   static addBranch(branch: BranchInfo): BranchInfo[] {
     BranchService.saveBranch(branch);
 
-    // Initialize default games/sessions for new branch in Firestore
     const defaultGames: GameDevice[] = [
       {
         id: `${branch.id}_dev_1`,
@@ -154,77 +212,127 @@ export class RavaStore {
 
   // Captain Users
   static getCaptains(): CaptainUser[] {
-    CaptainService.getCaptains();
-    return INITIAL_CAPTAINS;
+    this.initListeners();
+    return this.cachedCaptains;
   }
 
   static async getCaptainsAsync(): Promise<CaptainUser[]> {
-    return CaptainService.getCaptains();
+    this.initListeners();
+    try {
+      const caps = await CaptainService.getCaptains();
+      if (caps && caps.length > 0) {
+        this.cachedCaptains = caps;
+      }
+      return this.cachedCaptains;
+    } catch (e) {
+      console.error('[RavaStore] getCaptainsAsync error:', e);
+      return this.cachedCaptains;
+    }
   }
 
-  static saveCaptains(captains: CaptainUser[]): void {
-    CaptainService.saveCaptains(captains);
+  static async saveCaptains(captains: CaptainUser[]): Promise<void> {
+    await CaptainService.saveCaptains(captains);
+    this.cachedCaptains = captains;
   }
 
-  static addCaptain(data: Omit<CaptainUser, 'id' | 'createdAt'>): CaptainUser {
+  static async addCaptain(data: Omit<CaptainUser, 'id' | 'createdAt'>): Promise<CaptainUser> {
     const newCap: CaptainUser = {
       ...data,
       id: 'cap_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
       createdAt: new Date().toISOString(),
     };
-    CaptainService.saveCaptain(newCap);
+    await CaptainService.saveCaptain(newCap);
+    if (!this.cachedCaptains.some((c) => c.id === newCap.id)) {
+      this.cachedCaptains = [...this.cachedCaptains, newCap];
+    } else {
+      this.cachedCaptains = this.cachedCaptains.map((c) => (c.id === newCap.id ? newCap : c));
+    }
     return newCap;
   }
 
-  static updateCaptain(id: string, data: Partial<CaptainUser>): void {
-    CaptainService.getCaptains().then((captains) => {
-      const target = captains.find((c) => c.id === id);
-      if (target) {
-        CaptainService.saveCaptain({ ...target, ...data });
+  static async updateCaptain(id: string, data: Partial<CaptainUser>): Promise<void> {
+    const target = this.cachedCaptains.find((c) => c.id === id);
+    if (target) {
+      const updated = { ...target, ...data };
+      await CaptainService.saveCaptain(updated);
+      this.cachedCaptains = this.cachedCaptains.map((c) => (c.id === id ? updated : c));
+    } else {
+      const caps = await CaptainService.getCaptains();
+      const found = caps.find((c) => c.id === id);
+      if (found) {
+        const updated = { ...found, ...data };
+        await CaptainService.saveCaptain(updated);
+        this.cachedCaptains = caps.map((c) => (c.id === id ? updated : c));
       }
-    });
+    }
   }
 
-  static deleteCaptain(id: string): void {
-    CaptainService.deleteCaptain(id);
+  static async deleteCaptain(id: string): Promise<void> {
+    await CaptainService.deleteCaptain(id);
+    this.cachedCaptains = this.cachedCaptains.filter((c) => c.id !== id);
   }
 
   // Admin Users
   static getAdmins(): AdminUser[] {
-    UserService.getAdmins();
-    return INITIAL_ADMINS;
+    this.initListeners();
+    return this.cachedAdmins;
   }
 
   static async getAdminsAsync(): Promise<AdminUser[]> {
-    return UserService.getAdmins();
+    this.initListeners();
+    try {
+      const adms = await UserService.getAdmins();
+      if (adms && adms.length > 0) {
+        this.cachedAdmins = adms;
+      }
+      return this.cachedAdmins;
+    } catch (e) {
+      console.error('[RavaStore] getAdminsAsync error:', e);
+      return this.cachedAdmins;
+    }
   }
 
-  static saveAdmins(admins: AdminUser[]): void {
-    UserService.saveAdmins(admins);
+  static async saveAdmins(admins: AdminUser[]): Promise<void> {
+    await UserService.saveAdmins(admins);
+    this.cachedAdmins = admins;
   }
 
-  static addAdmin(data: Omit<AdminUser, 'id' | 'createdAt' | 'role'>): AdminUser {
+  static async addAdmin(data: Omit<AdminUser, 'id' | 'createdAt' | 'role'>): Promise<AdminUser> {
     const newAdmin: AdminUser = {
       ...data,
       id: 'admin_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
       role: 'admin',
       createdAt: new Date().toISOString(),
     };
-    UserService.saveAdmin(newAdmin);
+    await UserService.saveAdmin(newAdmin);
+    if (!this.cachedAdmins.some((a) => a.id === newAdmin.id)) {
+      this.cachedAdmins = [...this.cachedAdmins, newAdmin];
+    } else {
+      this.cachedAdmins = this.cachedAdmins.map((a) => (a.id === newAdmin.id ? newAdmin : a));
+    }
     return newAdmin;
   }
 
-  static deleteAdmin(id: string): void {
-    UserService.deleteAdmin(id);
+  static async updateAdmin(id: string, data: Partial<AdminUser>): Promise<void> {
+    const target = this.cachedAdmins.find((a) => a.id === id);
+    if (target) {
+      const updated = { ...target, ...data };
+      await UserService.saveAdmin(updated);
+      this.cachedAdmins = this.cachedAdmins.map((a) => (a.id === id ? updated : a));
+    } else {
+      const adms = await UserService.getAdmins();
+      const found = adms.find((a) => a.id === id);
+      if (found) {
+        const updated = { ...found, ...data };
+        await UserService.saveAdmin(updated);
+        this.cachedAdmins = adms.map((a) => (a.id === id ? updated : a));
+      }
+    }
   }
 
-  static updateAdmin(id: string, data: Partial<AdminUser>): void {
-    UserService.getAdmins().then((admins) => {
-      const target = admins.find((a) => a.id === id);
-      if (target) {
-        UserService.saveAdmin({ ...target, ...data });
-      }
-    });
+  static async deleteAdmin(id: string): Promise<void> {
+    await UserService.deleteAdmin(id);
+    this.cachedAdmins = this.cachedAdmins.filter((a) => a.id !== id);
   }
 
   // Games per branch
@@ -262,32 +370,35 @@ export class RavaStore {
 
   // Custom App Texts
   static getAppTexts(): AppCustomTexts {
-    SettingsService.getAppTexts();
-    return DEFAULT_APP_TEXTS;
+    this.initListeners();
+    return this.cachedAppTexts;
   }
 
-  static saveAppTexts(texts: AppCustomTexts): void {
-    SettingsService.saveAppTexts(texts);
+  static async saveAppTexts(texts: AppCustomTexts): Promise<void> {
+    this.cachedAppTexts = texts;
+    await SettingsService.saveAppTexts(texts);
   }
 
   // Branding Settings
   static getAppBranding(): AppBranding {
-    SettingsService.getAppBranding();
-    return DEFAULT_APP_BRANDING;
+    this.initListeners();
+    return this.cachedAppBranding;
   }
 
-  static saveAppBranding(branding: AppBranding): void {
-    SettingsService.saveAppBranding(branding);
+  static async saveAppBranding(branding: AppBranding): Promise<void> {
+    this.cachedAppBranding = branding;
+    await SettingsService.saveAppBranding(branding);
   }
 
   // Telegram Settings
   static getTelegramSettings(): TelegramSettings {
-    SettingsService.getTelegramSettings();
-    return DEFAULT_TELEGRAM_SETTINGS;
+    this.initListeners();
+    return this.cachedTelegramSettings;
   }
 
-  static saveTelegramSettings(settings: TelegramSettings): void {
-    SettingsService.saveTelegramSettings(settings);
+  static async saveTelegramSettings(settings: TelegramSettings): Promise<void> {
+    this.cachedTelegramSettings = settings;
+    await SettingsService.saveTelegramSettings(settings);
   }
 
   // Shift Archives

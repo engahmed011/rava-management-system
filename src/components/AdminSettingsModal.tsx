@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Building2,
   X,
@@ -33,8 +33,12 @@ import {
   FileText,
 } from 'lucide-react';
 import { BranchInfo, CaptainUser, AdminUser, AppBranding, GameDevice, TelegramSettings, SyncStatusReport, AppCustomTexts } from '../types';
+import { compressImage } from '../lib/imageUtils';
 import { RavaStore } from '../lib/store';
 import { LogService } from '../services/LogService';
+import { CaptainService } from '../services/CaptainService';
+import { UserService } from '../services/UserService';
+import { SettingsService } from '../services/SettingsService';
 import { ExcelExportService, ExportScope } from '../services/ExcelExportService';
 import { ExcelReportView } from './ExcelReportModal';
 import { TelegramService } from '../services/TelegramService';
@@ -62,7 +66,7 @@ interface AdminSettingsModalProps {
 
 export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
   initialTab = 'branches',
-  branches,
+  branches = [],
   currentBranchId,
   allGamesMap,
   branding,
@@ -119,15 +123,15 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
   };
 
   // Branch Management State
-  const [branchList, setBranchList] = useState<BranchInfo[]>(branches);
+  const [branchList, setBranchList] = useState<BranchInfo[]>(branches || []);
 
   // Synchronize branchList with branches prop if branches updates in parent
   React.useEffect(() => {
-    setBranchList(branches);
+    setBranchList(branches || []);
   }, [branches]);
 
   console.log('[DEBUG RENDER AdminSettingsModal] currentBranches =', branchList);
-  const [selectedBranchId, setSelectedBranchId] = useState<string>(currentBranchId || branches[0]?.id || '');
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(currentBranchId || (branches && branches[0]?.id) || '');
   const [newBranchName, setNewBranchName] = useState('');
   const [newBranchCode, setNewBranchCode] = useState('');
 
@@ -182,8 +186,38 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
   const [isExecutingCmd, setIsExecutingCmd] = useState<boolean>(false);
   const [tgFeedbackMsg, setTgFeedbackMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Realtime subscriptions for captains, admins, and telegram settings
+  useEffect(() => {
+    const unsubCap = CaptainService.subscribeCaptains((capList) => {
+      if (capList && capList.length > 0) {
+        setCaptains(capList);
+      }
+    });
+    const unsubAdm = UserService.subscribeAdmins((adminList) => {
+      if (adminList && adminList.length > 0) {
+        setAdmins(adminList);
+      }
+    });
+    const unsubTg = SettingsService.subscribeTelegramSettings((tg) => {
+      if (tg) {
+        setTelegramSettings(tg);
+        setTgBotToken(tg.botToken || '');
+        setTgChatId(tg.chatId || '');
+        setTgEnabled(tg.enabled);
+        setTgNotifyOnLogs(tg.notifyOnLogs);
+      }
+    });
+
+    return () => {
+      unsubCap();
+      unsubAdm();
+      unsubTg();
+    };
+  }, []);
+
   // Save Telegram Config
-  const handleSaveTelegramConfig = () => {
+  const handleSaveTelegramConfig = async () => {
+    setIsSavingUser(true);
     const updated: TelegramSettings = {
       ...telegramSettings,
       botToken: tgBotToken.trim(),
@@ -191,22 +225,30 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
       enabled: tgEnabled,
       notifyOnLogs: tgNotifyOnLogs,
     };
-    TelegramService.saveSettings(updated);
-    setTelegramSettings(updated);
+    try {
+      await SettingsService.saveTelegramSettings(updated);
+      TelegramService.saveSettings(updated);
+      setTelegramSettings(updated);
 
-    LogService.createLog({
-      action: 'UPDATE_TELEGRAM_SETTINGS',
-      branchId: selectedBranchId,
-      branchName: branchList.find((b) => b.id === selectedBranchId)?.name || '',
-      userId: adminUserId,
-      userName: adminUser,
-      role: 'admin',
-      details: `Telegram settings updated. Bot enabled: ${tgEnabled}`,
-      notes: `تم حفظ إعدادات البوت Telegram وتفعيل التنبيهات: ${tgEnabled ? 'نعم' : 'لا'}`,
-    });
+      LogService.createLog({
+        action: 'UPDATE_TELEGRAM_SETTINGS',
+        branchId: selectedBranchId,
+        branchName: branchList.find((b) => b.id === selectedBranchId)?.name || '',
+        userId: adminUserId,
+        userName: adminUser,
+        role: 'admin',
+        details: `Telegram settings updated. Bot enabled: ${tgEnabled}`,
+        notes: `تم حفظ إعدادات البوت Telegram وتفعيل التنبيهات: ${tgEnabled ? 'نعم' : 'لا'}`,
+      });
 
-    setTgFeedbackMsg({ type: 'success', text: 'تم حفظ إعدادات Telegram بنجاح!' });
-    setTimeout(() => setTgFeedbackMsg(null), 4000);
+      setTgFeedbackMsg({ type: 'success', text: 'تم حفظ إعدادات Telegram بنجاح!' });
+    } catch (err: any) {
+      console.error('[TELEGRAM CONFIG SAVE ERROR]', err);
+      setTgFeedbackMsg({ type: 'error', text: `فشل حفظ إعدادات Telegram: ${err?.message || 'خطأ غير معروف'}` });
+    } finally {
+      setIsSavingUser(false);
+      setTimeout(() => setTgFeedbackMsg(null), 4000);
+    }
   };
 
   // Test Telegram Connection
@@ -274,20 +316,19 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
   const appLogoInputRef = useRef<HTMLInputElement>(null);
 
   // Branding Upload (Draft Mode)
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>, targetField: keyof AppBranding) => {
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>, targetField: keyof AppBranding) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setBrandingFeedbackMsg({ type: 'error', text: 'حجم اللوجو كبير جداً، يرجى اختيار ملف أقل من 5 ميجابايت' });
+      if (file.size > 15 * 1024 * 1024) {
+        setBrandingFeedbackMsg({ type: 'error', text: 'حجم اللوجو كبير جداً، يرجى اختيار ملف أقل من 15 ميجابايت' });
         return;
       }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string') {
-          setBrandingState((prev) => ({ ...prev, [targetField]: reader.result }));
-        }
-      };
-      reader.readAsDataURL(file);
+      try {
+        const compressed = await compressImage(file, 300, 300, 0.65);
+        setBrandingState((prev) => ({ ...prev, [targetField]: compressed }));
+      } catch {
+        setBrandingFeedbackMsg({ type: 'error', text: 'حدث خطأ أثناء معالجة صورة اللوجو' });
+      }
     }
   };
 
@@ -329,7 +370,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
   };
 
   // Active Branch Edit Form State (Draft State)
-  const activeBranch = branchList.find((b) => b.id === selectedBranchId) || branchList[0];
+  const activeBranch = (branchList || []).find((b) => b.id === selectedBranchId) || (branchList || [])[0];
 
   const [branchDraft, setBranchDraft] = useState<BranchInfo>(() => ({
     id: activeBranch?.id || '',
@@ -696,7 +737,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     }
   };
 
-  const handleAddCaptain = (e: React.FormEvent) => {
+  const handleAddCaptain = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserFeedbackMsg(null);
     const adminName = adminUser || 'Super Admin';
@@ -791,7 +832,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
 
     setIsSavingUser(true);
     try {
-      RavaStore.addCaptain({
+      const newCap = await RavaStore.addCaptain({
         username: u,
         password: p,
         fullName: fn,
@@ -806,20 +847,18 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
       setNewCapPassword('');
       setSelectedCapBranches(['ALL']);
 
-      const createdCaptain = updated.find((c) => c.username.toLowerCase() === u);
-
       // Log CAPTAIN_CREATE
       LogService.createLog({
         action: 'CAPTAIN_CREATE',
         branchId: currentBranchId,
-        userId: createdCaptain?.id || 'cap_new',
-        userName: createdCaptain?.username || u,
+        userId: newCap.id,
+        userName: u,
         role: 'captain',
-        details: `Captain created. ID: ${createdCaptain?.id || 'cap_new'}, Username: "${u}", Full Name: "${fn}", Assigned Branches: ${JSON.stringify(selectedCapBranches)}, Created By: "${adminName}"`,
+        details: `Captain created. ID: ${newCap.id}, Username: "${u}", Full Name: "${fn}", Assigned Branches: ${JSON.stringify(selectedCapBranches)}, Created By: "${adminName}"`,
         notes: `تم إنشاء كابتن جديد (${fn}) اسم المستخدم (${u}) - بواسطة: ${adminName}`,
       });
 
-      showFeedback('success', `تم إنشاء حساب الكابتن (${fn}) بنجاح وتأكيده!`);
+      showFeedback('success', `تم إنشاء حساب الكابتن (${fn}) بنجاح وتأكيده في قاعدة البيانات!`);
     } catch (err: any) {
       console.error('[RAVA ADD CAPTAIN ERROR]', err, err?.message, err?.stack);
       LogService.createLog({
@@ -845,7 +884,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     setEditCapBranches(cap.allowedBranches || ['ALL']);
   };
 
-  const handleSaveEditCaptain = (id: string) => {
+  const handleSaveEditCaptain = async (id: string) => {
     setUserFeedbackMsg(null);
     const adminName = adminUser || 'Super Admin';
     const adminId = adminUserId || 'admin_master';
@@ -940,7 +979,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     setIsSavingUser(true);
     try {
       const prevBranches = targetCap?.allowedBranches || [];
-      RavaStore.updateCaptain(id, {
+      await RavaStore.updateCaptain(id, {
         fullName: fn,
         username: u,
         password: p,
@@ -982,14 +1021,14 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     }
   };
 
-  const handleToggleCaptainActive = (id: string, currentActive: boolean) => {
+  const handleToggleCaptainActive = async (id: string, currentActive: boolean) => {
     const adminName = adminUser || 'Super Admin';
     const adminId = adminUserId || 'admin_master';
     const targetCap = captains.find((c) => c.id === id);
 
     setIsSavingUser(true);
     try {
-      RavaStore.updateCaptain(id, { active: !currentActive });
+      await RavaStore.updateCaptain(id, { active: !currentActive });
       const updated = RavaStore.getCaptains();
       setCaptains(updated);
 
@@ -1030,7 +1069,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     }
   };
 
-  const executeDeleteCaptain = (id: string) => {
+  const executeDeleteCaptain = async (id: string) => {
     const adminName = adminUser || 'Super Admin';
     const adminId = adminUserId || 'admin_master';
     const targetCap = captains.find((c) => c.id === id);
@@ -1041,7 +1080,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
       const assignedBranches = targetCap.allowedBranches || [];
       const capUsername = targetCap.username;
 
-      RavaStore.deleteCaptain(id);
+      await RavaStore.deleteCaptain(id);
       const updated = RavaStore.getCaptains();
       setCaptains(updated);
 
@@ -1075,7 +1114,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
   };
 
   // 4. ADMINS MANAGEMENT
-  const handleAddAdmin = (e: React.FormEvent) => {
+  const handleAddAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserFeedbackMsg(null);
     const adminName = adminUser || 'Super Admin';
@@ -1169,7 +1208,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
 
     setIsSavingUser(true);
     try {
-      RavaStore.addAdmin({
+      const newAdmin = await RavaStore.addAdmin({
         username: u,
         password: p,
         fullName: fn,
@@ -1181,20 +1220,18 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
       setNewAdminUsername('');
       setNewAdminPassword('');
 
-      const createdAdmin = updated.find((a) => a.username.toLowerCase() === u);
-
       // Log ADMIN_CREATE
       LogService.createLog({
         action: 'ADMIN_CREATE',
         branchId: currentBranchId,
-        userId: createdAdmin?.id || 'admin_new',
-        userName: createdAdmin?.username || u,
+        userId: newAdmin.id,
+        userName: u,
         role: 'admin',
-        details: `Admin created. ID: ${createdAdmin?.id || 'admin_new'}, Username: "${u}", Full Name: "${fn}", Assigned Branches: ["ALL"], Created By: "${adminName}"`,
+        details: `Admin created. ID: ${newAdmin.id}, Username: "${u}", Full Name: "${fn}", Assigned Branches: ["ALL"], Created By: "${adminName}"`,
         notes: `تم إنشاء حساب أدمن جديد (${fn}) اسم المستخدم (${u}) - بواسطة: ${adminName}`,
       });
 
-      showFeedback('success', `تم إنشاء حساب الأدمن (${fn}) بنجاح!`);
+      showFeedback('success', `تم إنشاء حساب الأدمن (${fn}) بنجاح وتأكيده في قاعدة البيانات!`);
     } catch (err: any) {
       console.error('[RAVA ADD ADMIN ERROR]', err, err?.message, err?.stack);
       LogService.createLog({
@@ -1219,7 +1256,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     setEditAdminPassword(adm.password);
   };
 
-  const handleSaveEditAdmin = (id: string) => {
+  const handleSaveEditAdmin = async (id: string) => {
     setUserFeedbackMsg(null);
     const adminName = adminUser || 'Super Admin';
     const adminId = adminUserId || 'admin_master';
@@ -1314,7 +1351,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     setIsSavingUser(true);
     try {
       const prevVal = { fullName: targetAdm?.fullName, username: targetAdm?.username };
-      RavaStore.updateAdmin(id, {
+      await RavaStore.updateAdmin(id, {
         fullName: fn,
         username: u,
         password: p,
@@ -1380,7 +1417,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     setDeleteConfirmAdmin(targetAdm);
   };
 
-  const executeDeleteAdmin = (id: string) => {
+  const executeDeleteAdmin = async (id: string) => {
     const adminName = adminUser || 'Super Admin';
     const adminId = adminUserId || 'admin_master';
     const targetAdm = admins.find((a) => a.id === id);
@@ -1389,7 +1426,7 @@ export const AdminSettingsModal: React.FC<AdminSettingsModalProps> = ({
     setIsSavingUser(true);
     try {
       const adminUsername = targetAdm.username;
-      RavaStore.deleteAdmin(id);
+      await RavaStore.deleteAdmin(id);
       const updated = RavaStore.getAdmins();
       setAdmins(updated);
 

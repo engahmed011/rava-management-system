@@ -11,7 +11,7 @@ interface BranchSelectionProps {
 
 export const BranchSelection: React.FC<BranchSelectionProps> = ({
   adminName,
-  branches,
+  branches = [],
   onSelectBranch,
   onLogout,
 }) => {
@@ -33,7 +33,7 @@ export const BranchSelection: React.FC<BranchSelectionProps> = ({
         </div>
 
         <div className="space-y-3">
-          {branches.map((b) => (
+          {(branches || []).map((b) => (
             <button
               key={b.id}
               onClick={() => onSelectBranch(b.id)}

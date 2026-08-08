@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { GameDevice, UserRole, AppCustomTexts } from '../types';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { compressImage } from '../lib/imageUtils';
 
 interface OptionsModalProps {
   device: GameDevice;
@@ -93,21 +94,22 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
     onClose();
   };
 
-  const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        setImageError('حجم الصورة كبير جداً، يرجى اختيار صورة أقل من 5 ميجابايت');
+      if (file.size > 15 * 1024 * 1024) {
+        setImageError('حجم الصورة كبير جداً، يرجى اختيار صورة أقل من 15 ميجابايت');
         return;
       }
       setImageError('');
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === 'string' && onUpdateDeviceImage) {
-          onUpdateDeviceImage(device.id, reader.result);
+      try {
+        const compressed = await compressImage(file, 300, 300, 0.65);
+        if (onUpdateDeviceImage) {
+          onUpdateDeviceImage(device.id, compressed);
         }
-      };
-      reader.readAsDataURL(file);
+      } catch {
+        setImageError('حدث خطأ أثناء معالجة الصورة');
+      }
     }
   };
 

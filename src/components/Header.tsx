@@ -116,16 +116,16 @@ export const Header: React.FC<HeaderProps> = ({
                         <select
                           value={activeBranchId || ''}
                           onChange={(e) => e.target.value && onSelectBranch(e.target.value)}
-                          disabled={branches.length <= 1}
+                          disabled={(branches || []).length <= 1}
                           className="text-xs text-[#8B0000] font-black bg-red-50 hover:bg-red-100 px-2.5 py-1 rounded-lg border-2 border-[#8B0000]/40 focus:outline-none focus:border-[#8B0000] cursor-pointer disabled:opacity-80 disabled:cursor-not-allowed shadow-sm transition relative z-10"
                           aria-label="اختر الفرع النشط"
                         >
-                          {branches.length === 0 ? (
+                          {(branches || []).length === 0 ? (
                             <option value="" disabled>
                               لا توجد فروع متاحة
                             </option>
                           ) : (
-                            branches.map((b) => (
+                            (branches || []).map((b) => (
                               <option
                                 key={b.id}
                                 value={b.id}
@@ -326,7 +326,7 @@ export const Header: React.FC<HeaderProps> = ({
                   }}
                   className="w-full text-xs text-[#8B0000] font-black bg-white px-3 py-2.5 rounded-xl border-2 border-[#8B0000]/40 focus:outline-none focus:border-[#8B0000] cursor-pointer shadow-sm min-h-[44px]"
                 >
-                  {branches.map((b) => (
+                  {(branches || []).map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name} {b.id === activeBranchId ? ' (الفرع النشط ★)' : ''}
                     </option>

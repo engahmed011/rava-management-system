@@ -36,10 +36,7 @@ export class LogService {
 
   private static getDb() {
     const firebase = FirebaseService.getInstance();
-    if (!firebase.isReady()) {
-      firebase.init();
-    }
-    return firebase.getDb();
+    return firebase.initSync();
   }
 
   /**

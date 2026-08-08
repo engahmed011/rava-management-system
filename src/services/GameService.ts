@@ -11,6 +11,7 @@ import { FirebaseService } from '../firebase/FirebaseService';
 import { GameDevice, DeviceType } from '../types';
 import { INITIAL_GAMES_PER_BRANCH } from '../lib/initialData';
 import { sanitizeForFirestore } from '../firebase/utils';
+import { compressImage, sanitizeDeviceImage } from '../lib/imageUtils';
 
 export function normalizeDevice(dev: any): GameDevice {
   const isQuick =
@@ -149,10 +150,28 @@ export class GameService {
     if (!db) return;
 
     try {
+      // Process devices and compress images to prevent Firestore 1MB document limit error
+      const processedDevices = await Promise.all(
+        devices.map(async (d) => {
+          let cleanUrl = d.imageUrl || '';
+          if (cleanUrl.startsWith('data:image/') && cleanUrl.length > 50000) {
+            try {
+              cleanUrl = await compressImage(cleanUrl, 280, 280, 0.6);
+            } catch {
+              cleanUrl = sanitizeDeviceImage(cleanUrl);
+            }
+          }
+          return {
+            ...d,
+            imageUrl: cleanUrl,
+          };
+        })
+      );
+
       const docRef = doc(db, this.COLLECTION, branchId);
       const cleanPayload = sanitizeForFirestore({
         branchId,
-        devices,
+        devices: processedDevices,
         updatedAt: Date.now(),
       });
       await setDoc(docRef, cleanPayload, { merge: true });

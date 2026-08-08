@@ -16,18 +16,27 @@ export class CaptainService {
 
   private static getDb() {
     const firebase = FirebaseService.getInstance();
-    if (!firebase.isReady()) {
-      firebase.init();
+    let db = firebase.getDb();
+    if (!db) {
+      db = firebase.initSync();
     }
-    return firebase.getDb();
+    if (!db) {
+      throw new Error('فشل الاتصال بقاعدة بيانات Firebase (CaptainService)');
+    }
+    return db;
   }
 
   /**
    * Subscribe to real-time changes on /captains collection
    */
   public static subscribeCaptains(onUpdate: (captains: CaptainUser[]) => void): () => void {
-    const db = this.getDb();
-    if (!db) return () => {};
+    let db: any;
+    try {
+      db = this.getDb();
+    } catch (e) {
+      console.warn('[CaptainService] Deferred subscription until DB ready:', e);
+      return () => {};
+    }
 
     const colRef = collection(db, this.COLLECTION);
     return onSnapshot(
@@ -54,10 +63,8 @@ export class CaptainService {
    * Get all captains from Firestore
    */
   public static async getCaptains(): Promise<CaptainUser[]> {
-    const db = this.getDb();
-    if (!db) return INITIAL_CAPTAINS;
-
     try {
+      const db = this.getDb();
       const colRef = collection(db, this.COLLECTION);
       const snapshot = await getDocs(colRef);
       if (snapshot.empty) {
@@ -76,7 +83,6 @@ export class CaptainService {
    */
   public static async saveCaptain(captain: CaptainUser): Promise<void> {
     const db = this.getDb();
-    if (!db) return;
 
     try {
       const docRef = doc(db, this.COLLECTION, captain.id);
@@ -102,7 +108,6 @@ export class CaptainService {
    */
   public static async deleteCaptain(captainId: string): Promise<void> {
     const db = this.getDb();
-    if (!db) return;
 
     try {
       const docRef = doc(db, this.COLLECTION, captainId);

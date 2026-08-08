@@ -203,7 +203,7 @@ export class BranchSyncManager {
         const remoteBranches: BranchInfo[] = snapshot.docs.map((d) => d.data() as BranchInfo);
         if (!remoteBranches || remoteBranches.length === 0) return;
 
-        const currentLocals = RavaStore.getBranches();
+        const currentLocals = RavaStore.getBranches() || [];
         let shouldUpdate = false;
 
         if (remoteBranches.length !== currentLocals.length) {

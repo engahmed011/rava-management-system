@@ -16,18 +16,27 @@ export class UserService {
 
   private static getDb() {
     const firebase = FirebaseService.getInstance();
-    if (!firebase.isReady()) {
-      firebase.init();
+    let db = firebase.getDb();
+    if (!db) {
+      db = firebase.initSync();
     }
-    return firebase.getDb();
+    if (!db) {
+      throw new Error('فشل الاتصال بقاعدة بيانات Firebase (UserService)');
+    }
+    return db;
   }
 
   /**
    * Subscribe to real-time changes on /users (admins) collection
    */
   public static subscribeAdmins(onUpdate: (admins: AdminUser[]) => void): () => void {
-    const db = this.getDb();
-    if (!db) return () => {};
+    let db: any;
+    try {
+      db = this.getDb();
+    } catch (e) {
+      console.warn('[UserService] Deferred subscription until DB ready:', e);
+      return () => {};
+    }
 
     const colRef = collection(db, this.COLLECTION);
     return onSnapshot(
@@ -54,10 +63,8 @@ export class UserService {
    * Get all admin users from Firestore
    */
   public static async getAdmins(): Promise<AdminUser[]> {
-    const db = this.getDb();
-    if (!db) return INITIAL_ADMINS;
-
     try {
+      const db = this.getDb();
       const colRef = collection(db, this.COLLECTION);
       const snapshot = await getDocs(colRef);
       if (snapshot.empty) {
@@ -76,7 +83,6 @@ export class UserService {
    */
   public static async saveAdmin(admin: AdminUser): Promise<void> {
     const db = this.getDb();
-    if (!db) return;
 
     try {
       const docRef = doc(db, this.COLLECTION, admin.id);
@@ -102,7 +108,6 @@ export class UserService {
    */
   public static async deleteAdmin(adminId: string): Promise<void> {
     const db = this.getDb();
-    if (!db) return;
 
     try {
       const docRef = doc(db, this.COLLECTION, adminId);
